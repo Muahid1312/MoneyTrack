@@ -120,6 +120,15 @@ void main(){
     await expectLater(f.store.beginRestore(stage.id,f.prefs),throwsStateError);expect(f.store.currentId,previous);expect(await file.exists(),isFalse);
     expect((await f.database.db.query('transactions')).length,(snapshot['tables']['transactions'] as List).length);await f.store.discard(stage.id);
   });
+  test('truncated encrypted backup cannot modify live financial records',() async {
+    final snapshot=await PortableSnapshot.capture(f.database,f.store.receipts,f.prefs);
+    final bytes=await BackupCodec.encrypt(snapshot,'a strong backup passphrase');
+    await expectLater(BackupCodec.decrypt(bytes.sublist(0,bytes.length-20),'a strong backup passphrase'),throwsA(isA<SecretBoxAuthenticationError>()));
+    final after=await PortableSnapshot.capture(f.database,f.store.receipts,f.prefs);
+    expect(after['tables'],snapshot['tables']);
+    expect(after['files'],snapshot['files']);
+    expect(after['sequences'],snapshot['sequences']);
+  },timeout:const Timeout(Duration(minutes:3)));
   test('security credentials and unknown settings are not portable',() async {
     await f.prefs.setString('pin','not a real pin');await f.prefs.setBool('device_lock_required',true);
     final snapshot=await PortableSnapshot.capture(f.database,f.store.receipts,f.prefs);expect((snapshot['settings'] as Map).containsKey('pin'),isFalse);expect((snapshot['settings'] as Map).containsKey('device_lock_required'),isFalse);
