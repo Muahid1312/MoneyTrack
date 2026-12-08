@@ -1,3 +1,6 @@
+import 'package:archive/archive.dart';
+import 'package:moneytrack/features/managed_funds/application/fund_invoice.dart';
+import 'package:moneytrack/features/managed_funds/application/fund_workbook.dart';
 import 'package:moneytrack/features/managed_funds/application/managed_fund_report.dart';
 import 'package:moneytrack/features/reports/application/report_exporter.dart';
 import 'dart:convert';
@@ -61,6 +64,26 @@ void main() {
     repo = ManagedFundRepository(fixture.database);
   });
   tearDown(() => fixture.close());
+
+  test('new PDF and XLSX exports preserve ledger and exclude reversed purchases', () async {
+    final fund = await create(1000000);
+    await buy(fund, 250000, 250000);
+    final removed = await buy(fund, 100000, 100000);
+    await repo.reverse(fund, key: key(), target: removed, date: date, reason: 'Correction');
+    final detail = await repo.get(fund);
+    expect(detail.ledger.expenses, 250000);
+    final archive = ZipDecoder().decodeBytes(FundWorkbook.build(detail));
+    String sheet(int n) => utf8.decode(archive.findFile('xl/worksheets/sheet$n.xml')!.content as List<int>);
+    expect(sheet(1), contains('<v>2500.0</v>'));
+    expect(sheet(3), contains('Groceries'));
+    expect(sheet(3), isNot(contains('<v>1000.0</v>')));
+    for (final mini in [false, true]) {
+      final bytes = await FundInvoice.pdf(detail, mini: mini);
+      expect(ascii.decode(bytes.take(5).toList()), '%PDF-');
+      expect(bytes.length, greaterThan(1000));
+    }
+    expect((await ledger(fund)).cash, 750000);
+  });
 
   test(
     'grocery scenario A reaches 2,350 AFN and keeps personal and group records isolated',
