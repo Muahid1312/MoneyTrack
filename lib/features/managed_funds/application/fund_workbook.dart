@@ -6,6 +6,12 @@ import '../../../data/repositories/managed_fund_repository.dart';
 import '../domain/managed_fund.dart';
 
 /// Minimal OOXML workbook with explicit text cells (never user formulas).
+class _Formula {
+  const _Formula(this.expression, this.cached);
+  final String expression;
+  final num cached;
+}
+
 abstract final class FundWorkbook {
   static String _xml(String s) => s.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   static String _sheet(List<List<Object>> rows) {
@@ -15,8 +21,8 @@ abstract final class FundWorkbook {
       for (var j = 0; j < rows[i].length; j++) {
         final value = rows[i][j];
         final ref = '${String.fromCharCode(65+j)}${i+1}';
-        final style = i == 0 ? 1 : value is num ? 2 : 0;
-        body.write(value is num
+        final style = i == 0 ? 1 : value is num || value is _Formula ? 2 : 0;
+        body.write(value is _Formula ? '<c r="$ref" s="$style"><f>${_xml(value.expression)}</f><v>${value.cached}</v></c>' : value is num
           ? '<c r="$ref" s="$style"><v>$value</v></c>'
           : '<c r="$ref" s="$style" t="inlineStr"><is><t xml:space="preserve">${_xml(value.toString())}</t></is></c>');
       }
@@ -54,7 +60,8 @@ abstract final class FundWorkbook {
         categories.update('Refund adjustments',(v)=>v-e.total,ifAbsent:()=>-e.total);
       }
     }
-    final breakdown = <List<Object>>[['Category','Net amount'],for(final e in categories.entries)[e.key,amount(e.value)],['Ledger net expense',amount(l.expenses)]];
+    final breakdown = <List<Object>>[['Category','Net amount'],for(final e in categories.entries)[e.key,amount(e.value)],['Ledger net expense',_Formula(categories.isEmpty ? '0' : 'SUM(B2:B${categories.length+1})',amount(l.expenses))]];
+    summary[5][1] = _Formula("SUM('Purchase Items'!D2:D${items.length < 2 ? 2 : items.length})", amount(l.expenses));
     final sheets = [summary,transactions,items,breakdown];
     final names = ['Summary','Transactions','Purchase Items','Category Breakdown'];
     final archive = Archive();
