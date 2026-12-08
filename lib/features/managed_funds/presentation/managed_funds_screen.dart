@@ -172,7 +172,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
 
   bool _exporting = false;
 
-  Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false}) async {
+  Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false, bool save = false}) async {
     if (_exporting) return;
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
@@ -182,7 +182,10 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
       final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
-      if (preview) {
+      if (save) {
+        final saved = await DocumentBridge.save(file);
+        if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report saved')));
+      } else if (preview) {
         await DocumentBridge.open(file);
       } else {
         await ReportExporter.share(file, origin: origin);
@@ -272,6 +275,9 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
           OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'xlsx'), icon: const Icon(Icons.table_chart), label: const Text('Excel')),
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'full', preview: true), child: const Text('Preview invoice')),
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', preview: true), child: const Text('Preview ticket')),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'full', save: true), child: Text(context.tr('Save invoice', 'ذخیره فاکتور'))),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', save: true), child: Text(context.tr('Save ticket', 'ذخیره رسید'))),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'xlsx', save: true), child: Text(context.tr('Save Excel', 'ذخیره اکسل'))),
         ]),
         if (_exporting) const LinearProgressIndicator(),
         Card(
