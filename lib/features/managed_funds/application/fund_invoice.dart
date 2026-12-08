@@ -29,7 +29,7 @@ abstract final class FundInvoice {
       padding: const pw.EdgeInsets.symmetric(vertical: 3),
       child: pw.Row(children: [
         pw.Expanded(child: pw.Text(name)),
-        pw.Text(value, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        pw.Expanded(child: pw.Text(value, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
       ]),
     );
     final purchases = ledger.events.where((e) => e.kind == FundEventKind.purchase && !ledger.reversed(e.id));
@@ -46,7 +46,7 @@ abstract final class FundInvoice {
       child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Text(title, style: pw.TextStyle(fontSize: 8, color: PdfColor.fromHex(ink))),
         pw.SizedBox(height: 6),
-        pw.Text(money(amount), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex(ink))),
+        pw.Text(money(amount), style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex(ink))),
       ]),
     ));
     pw.Widget ticketEdge() => pw.Row(children: List.generate(18, (_) => pw.Expanded(child: pw.Container(height: 3, margin: const pw.EdgeInsets.symmetric(horizontal: 2), decoration: pw.BoxDecoration(color: PdfColor.fromHex('#DDE6E1'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)))))));
@@ -74,13 +74,17 @@ abstract final class FundInvoice {
         if (!mini) pw.Text('FUND REPORT / MANAGED FUNDS', style: pw.TextStyle(color: muted, fontSize: 9)),
         pw.Text(fund.name, style: pw.TextStyle(fontSize: mini ? 12 : 19, fontWeight: pw.FontWeight.bold)),
         if (!mini) ...[
-          label('Fund reference', reference),
-          label('Provided by', fund.provider),
-          label('Status', fund.status.name),
-          label('Opened', fund.opened.toIso8601String().split('T').first),
-          label('Currency', fund.currency.code),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColor.fromHex('#DDE6E1')), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8))),
+            child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Expanded(child: pw.Column(children: [label('Fund reference', reference), label('Provided by', fund.provider), label('Status', fund.status.name)])),
+              pw.SizedBox(width: 18),
+              pw.Expanded(child: pw.Column(children: [label('Opened', fund.opened.toIso8601String().split('T').first), label('Report through', generated), label('Currency', fund.currency.code)])),
+            ]),
+          ),
           pw.SizedBox(height: 10),
-          pw.Row(children: [metric('Total received', ledger.received, '#E8F4ED', '#185B3B'), metric('Total expenses', ledger.expenses, '#FCEDE9', '#963F30'), metric('Available to return', ledger.netReturnable, '#E8EFF9', '#254E80')]),
+          pw.Row(children: [metric('Opening balance', 0, '#F0F3F2', '#43564D'), metric('Total received', ledger.received, '#E8F4ED', '#185B3B'), metric('Total expenses', ledger.expenses, '#FCEDE9', '#963F30'), metric('Available to return', ledger.netReturnable, '#E8EFF9', '#254E80')]),
           pw.SizedBox(height: 8),
           pw.Container(decoration: pw.BoxDecoration(color: PdfColor.fromHex('#EFF5F1'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8))), padding: const pw.EdgeInsets.all(12), child: pw.Column(children: [
             label('Outstanding reimbursement', money(ledger.outstanding)),
@@ -89,6 +93,7 @@ abstract final class FundInvoice {
           ])),
         ],
         pw.SizedBox(height: 12),
+        if (!mini) ...[pw.Text('PURCHASE & REFUND DETAILS', style: pw.TextStyle(color: green, fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 7)],
         pw.TableHelper.fromTextArray(
           headers: [if (!mini) 'Date', 'Item', if (!mini) 'Category', if (!mini) 'Type', 'Amount'],
           data: rows,
@@ -104,6 +109,13 @@ abstract final class FundInvoice {
         pw.Divider(color: green),
         if (!mini) pw.Text('EXPENSE SUMMARY', style: pw.TextStyle(color: green, fontSize: 10, fontWeight: pw.FontWeight.bold)),
         pw.Container(padding: const pw.EdgeInsets.all(8), decoration: pw.BoxDecoration(color: PdfColor.fromHex('#E4F1E8'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5))), child: label('TOTAL EXPENSE', money(ledger.expenses))),
+        if (!mini) ...[
+          pw.SizedBox(height: 12),
+          pw.Text('NOTES', style: pw.TextStyle(color: green, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          if (fund.notes.isNotEmpty) pw.Text(fund.notes, style: const pw.TextStyle(fontSize: 9)),
+          if (fund.purpose.isNotEmpty) pw.Text(fund.purpose, style: const pw.TextStyle(fontSize: 9)),
+          pw.SizedBox(height: 4),
+        ],
         if (!mini) pw.Text('Generated ${DateTime.now().toIso8601String().split('T').first}. Expenses are net of merchant refunds; reimbursements are not additional expenses.', style: const pw.TextStyle(fontSize: 8)),
       ],
     ));
