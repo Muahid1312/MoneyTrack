@@ -39,6 +39,7 @@ abstract final class FundInvoice {
       header: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
         pw.Text('MoneyTrack', textAlign: pw.TextAlign.center, style: pw.TextStyle(color: green, fontSize: mini ? 17 : 26, fontWeight: pw.FontWeight.bold)),
         pw.Text(mini ? 'EXPENSE TICKET' : 'MANAGED FUND STATEMENT', textAlign: pw.TextAlign.center, style: pw.TextStyle(color: green, fontSize: mini ? 9 : 12)),
+        pw.Text('Your Money. Your Control.', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
         pw.Divider(color: green),
       ]),
       footer: (c) => pw.Text('MoneyTrack | ${c.pageNumber} / ${c.pagesCount}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
@@ -50,7 +51,7 @@ abstract final class FundInvoice {
           label('Status', fund.status.name),
           label('Opened', fund.opened.toIso8601String().split('T').first),
           pw.SizedBox(height: 10),
-          pw.Container(color: PdfColors.grey100, padding: const pw.EdgeInsets.all(12), child: pw.Column(children: [
+          pw.Container(decoration: pw.BoxDecoration(color: PdfColor.fromHex('#EFF5F1'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8))), padding: const pw.EdgeInsets.all(12), child: pw.Column(children: [
             label('Total received', money(ledger.received)),
             label('Net purchase expenses', money(ledger.expenses)),
             label('Outstanding reimbursement', money(ledger.outstanding)),
@@ -70,7 +71,7 @@ abstract final class FundInvoice {
           columnWidths: mini ? {0: const pw.FlexColumnWidth(3), 1: const pw.FlexColumnWidth(2)} : {0: const pw.FlexColumnWidth(2), 1: const pw.FlexColumnWidth(5), 2: const pw.FlexColumnWidth(2)},
         ),
         pw.Divider(color: green),
-        label('TOTAL EXPENSE', money(ledger.expenses)),
+        pw.Container(padding: const pw.EdgeInsets.all(8), decoration: pw.BoxDecoration(color: PdfColor.fromHex('#E4F1E8'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5))), child: label('TOTAL EXPENSE', money(ledger.expenses))),
         if (!mini) pw.Text('Generated ${DateTime.now().toIso8601String().split('T').first}. Expenses are net of merchant refunds; reimbursements are not additional expenses.', style: const pw.TextStyle(fontSize: 8)),
       ],
     ));
