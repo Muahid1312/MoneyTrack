@@ -101,7 +101,7 @@ class SecurityController extends ChangeNotifier {
       if(!alreadyConfigured){locked=false;AccessGuard.setLocked(false);}
     } finally {if(hash!=null)hash.fillRange(0,hash.length,0);busy=false;notifyListeners();}
   }
-  Future<void> removePin(String current) async {if(!await verify(current))throw StateError('PIN verification failed');if(store is PlatformSecureStore)await (await SharedPreferences.getInstance()).setBool('device_lock_required',false);await store.write(null);_record=null;locked=false;AccessGuard.setLocked(false);notifyListeners();}
+  Future<void> removePin(String current) async {if(!await verify(current))throw StateError('PIN verification failed');await store.write(null);if(store is PlatformSecureStore)await (await SharedPreferences.getInstance()).setBool('device_lock_required',false);_record=null;locked=false;AccessGuard.setLocked(false);notifyListeners();}
   Future<void> changeOptions(String current,{required int timeout,required bool biometric}) async {
     if(![0,30,60,300].contains(timeout)||!await verify(current))throw StateError('PIN verification failed');
     if(biometric && !await store.biometric(true))throw StateError('Biometric enrollment was cancelled or is unavailable');
