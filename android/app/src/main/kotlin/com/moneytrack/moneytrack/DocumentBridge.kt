@@ -20,6 +20,7 @@ import java.util.UUID
 
 class DocumentBridge(private val activity: FlutterFragmentActivity) {
     private var pending: MethodChannel.Result? = null
+    private var exportFile: File? = null
     private var camera: File? = null
     private var limit = 10485760
     private var compressPhoto = false
@@ -50,6 +51,17 @@ class DocumentBridge(private val activity: FlutterFragmentActivity) {
                         }
                     } catch (_: Exception) { pending = null; camera?.delete(); camera = null; result.error("PICK", "No suitable document or camera provider is available", null) }
                 }
+                "save" -> {
+                    if (pending != null) { result.error("BUSY", "A document picker is already open", null); return@setMethodCallHandler }
+                    try {
+                        val file = File(call.argument<String>("path") ?: "").canonicalFile
+                        require(file.isFile && file.path.startsWith(File(activity.cacheDir, "exports").canonicalPath + File.separator))
+                        val type = when (file.extension.lowercase()) { "pdf" -> "application/pdf"; "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; else -> throw IllegalArgumentException() }
+                        exportFile = file
+                        pending = result
+                        activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, "MoneyTrack." + file.extension), 7406)
+                    } catch (_: Exception) { pending = null; exportFile = null; result.error("SAVE", "Could not open save dialog", null) }
+                }
                 "open" -> {
                     try {
                         val file = File(call.argument<String>("path") ?: "").canonicalFile
@@ -67,6 +79,23 @@ class DocumentBridge(private val activity: FlutterFragmentActivity) {
         }
     }
     fun onResult(request: Int, status: Int, intent: Intent?): Boolean {
+        if (request == 7406) {
+            val result = pending ?: return true
+            pending = null
+            val file = exportFile
+            exportFile = null
+            if (status != Activity.RESULT_OK) { result.success(false); return true }
+            Thread {
+                try {
+                    val uri = intent?.data ?: throw IllegalArgumentException()
+                    val source = file ?: throw IllegalStateException()
+                    val output = activity.contentResolver.openOutputStream(uri, "w") ?: throw IllegalStateException()
+                    output.use { dest -> source.inputStream().use { it.copyTo(dest) } }
+                    activity.runOnUiThread { result.success(true) }
+                } catch (_: Exception) { activity.runOnUiThread { result.error("SAVE", "Could not save report", null) } }
+            }.start()
+            return true
+        }
         if (request != 7404 && request != 7405) return false
         val result = pending ?: return true; pending = null
         val savedCamera = camera; camera = null
