@@ -1,6 +1,9 @@
 import '../../../core/utils/app_language.dart';
 import '../../reports/presentation/reports_screen.dart';
 import '../application/managed_fund_report.dart';
+import '../application/fund_invoice.dart';
+import '../application/fund_workbook.dart';
+import '../../reports/application/report_exporter.dart';
 import '../../../core/widgets/finance_hero.dart';
 import '../../../core/widgets/app_card.dart';
 import 'package:flutter/material.dart';
@@ -167,6 +170,28 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     );
   }
 
+  bool _exporting = false;
+
+  Future<void> _exportFund(ManagedFundDetail detail, String format) async {
+    if (_exporting) return;
+    final size = MediaQuery.sizeOf(context);
+    final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
+    setState(() => _exporting = true);
+    try {
+      final excel = format == 'xlsx';
+      final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
+      final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
+      if (!mounted) return;
+      await ReportExporter.share(file, origin: origin);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not export report. Check storage and try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Widget _overview(ManagedFundDetail detail) {
     final ledger = detail.ledger;
     final fund = ledger.fund;
@@ -237,6 +262,12 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
             label: Text(context.tr('Generate report', 'ساخت گزارش')),
           ),
         ),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'full'), icon: const Icon(Icons.picture_as_pdf), label: const Text('Full invoice')),
+          OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'mini'), icon: const Icon(Icons.receipt_long), label: const Text('Mini ticket')),
+          OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'xlsx'), icon: const Icon(Icons.table_chart), label: const Text('Excel')),
+        ]),
+        if (_exporting) const LinearProgressIndicator(),
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
