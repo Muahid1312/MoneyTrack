@@ -172,7 +172,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
 
   bool _exporting = false;
 
-  Future<void> _exportFund(ManagedFundDetail detail, String format) async {
+  Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false}) async {
     if (_exporting) return;
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
@@ -182,7 +182,11 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
       final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
-      await ReportExporter.share(file, origin: origin);
+      if (preview) {
+        await DocumentBridge.open(file);
+      } else {
+        await ReportExporter.share(file, origin: origin);
+      }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not export report. Check storage and try again.')),
@@ -266,6 +270,8 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
           OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'full'), icon: const Icon(Icons.picture_as_pdf), label: const Text('Full invoice')),
           OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'mini'), icon: const Icon(Icons.receipt_long), label: const Text('Mini ticket')),
           OutlinedButton.icon(onPressed: _exporting ? null : () => _exportFund(detail, 'xlsx'), icon: const Icon(Icons.table_chart), label: const Text('Excel')),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'full', preview: true), child: const Text('Preview invoice')),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', preview: true), child: const Text('Preview ticket')),
         ]),
         if (_exporting) const LinearProgressIndicator(),
         Card(
