@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:moneytrack/features/managed_funds/application/fund_invoice.dart';
 import 'package:moneytrack/features/managed_funds/application/fund_workbook.dart';
@@ -64,6 +65,21 @@ void main() {
     repo = ManagedFundRepository(fixture.database);
   });
   tearDown(() => fixture.close());
+
+  test('export actual sample invoices for visual review', () async {
+    final fund = await create(1000000);
+    await repo.purchase(fund, key: key(), items: [
+      PurchaseLine(name: 'Rice', totalMinor: 250000),
+      PurchaseLine(name: 'Cooking oil', totalMinor: 120000),
+      PurchaseLine(name: 'Vegetables', totalMinor: 85000),
+      PurchaseLine(name: 'Meat', totalMinor: 180000),
+      PurchaseLine(name: 'Transport', totalMinor: 40000),
+    ], cash: 675000, date: date, method: 'Cash');
+    final detail = await repo.get(fund);
+    final dir = Directory('report-samples')..createSync(recursive: true);
+    await File('${dir.path}/full-invoice.pdf').writeAsBytes(await FundInvoice.pdf(detail));
+    await File('${dir.path}/mini-invoice.pdf').writeAsBytes(await FundInvoice.pdf(detail, mini: true));
+  });
 
   test('new PDF and XLSX exports preserve ledger and exclude reversed purchases', () async {
     final fund = await create(1000000);
