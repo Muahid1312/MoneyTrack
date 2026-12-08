@@ -50,7 +50,7 @@ abstract final class FundInvoice {
       ]),
     ));
     pw.Widget ticketEdge() => pw.Row(children: List.generate(18, (_) => pw.Expanded(child: pw.Container(height: 3, margin: const pw.EdgeInsets.symmetric(horizontal: 2), decoration: pw.BoxDecoration(color: PdfColor.fromHex('#DDE6E1'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)))))));
-    final ticketHeight = (100.0 + rows.length * 8.0).clamp(110.0, 220.0).toDouble();
+    final ticketHeight = (145.0 + rows.fold<double>(0, (height, row) => height + 9.0 + (row.first.length ~/ 18) * 4.5)).clamp(160.0, 4500.0).toDouble();
     doc.addPage(pw.MultiPage(
       pageFormat: mini ? PdfPageFormat(80 * PdfPageFormat.mm, ticketHeight * PdfPageFormat.mm) : PdfPageFormat.a4,
       margin: pw.EdgeInsets.all(mini ? 10 : 32),
