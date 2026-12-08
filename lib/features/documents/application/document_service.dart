@@ -18,6 +18,7 @@ abstract final class DocumentBridge {
     await AccessGuard.waitForUnlock();AccessGuard.writable();
     if(raw==null)return null;return SelectedDocument(raw['name'] as String,raw['bytes'] as Uint8List);
   }
+  static Future<bool> save(File file) async {AccessGuard.writable(); return await channel.invokeMethod<bool>('save', {'path':file.path}) ?? false;}
   static Future<void> open(File file) async {AccessGuard.writable();await channel.invokeMethod('open',{'path':file.path});}
 }
 class AttachmentRepository {
