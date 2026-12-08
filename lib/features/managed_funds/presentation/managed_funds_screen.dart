@@ -177,24 +177,37 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     setState(() => _exporting = true);
+    var stage = 'generate';
     try {
       final excel = format == 'xlsx';
       final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
+      stage = 'write';
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
       if (printPdf) {
+        stage = 'print';
         await DocumentBridge.printPdf(file);
       } else if (save) {
+        stage = 'save';
         final saved = await DocumentBridge.save(file);
-        if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report saved')));
+        if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('Report saved', 'گزارش ذخیره شد'))));
       } else if (preview) {
+        stage = 'preview';
         await DocumentBridge.open(file);
       } else {
+        stage = 'share';
         await ReportExporter.share(file, origin: origin);
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not export report. Check storage and try again.')),
+        SnackBar(content: Text(switch (stage) {
+          'generate' => context.tr('Could not generate report. Check the report data and try again.', 'ساخت گزارش ممکن نشد. اطلاعات گزارش را بررسی کنید.'),
+          'write' => context.tr('Could not create file. Check available storage.', 'ایجاد فایل ممکن نشد. فضای ذخیره را بررسی کنید.'),
+          'print' => context.tr('Could not open printing. Try saving the PDF first.', 'چاپ ممکن نشد. ابتدا فایل PDF را ذخیره کنید.'),
+          'save' => context.tr('Could not save report. Choose another location.', 'ذخیره گزارش ممکن نشد. مکان دیگری انتخاب کنید.'),
+          'preview' => context.tr('Could not open preview. Try saving or sharing the file.', 'پیش‌نمایش ممکن نشد. فایل را ذخیره یا شریک کنید.'),
+          _ => context.tr('Could not share report. Try saving the file first.', 'اشتراک گزارش ممکن نشد. ابتدا فایل را ذخیره کنید.'),
+        })),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
