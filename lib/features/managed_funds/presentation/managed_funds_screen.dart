@@ -172,7 +172,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
 
   bool _exporting = false;
 
-  Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false, bool save = false}) async {
+  Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false, bool save = false, bool printPdf = false}) async {
     if (_exporting) return;
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
@@ -182,7 +182,9 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
       final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
-      if (save) {
+      if (printPdf) {
+        await DocumentBridge.printPdf(file);
+      } else if (save) {
         final saved = await DocumentBridge.save(file);
         if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report saved')));
       } else if (preview) {
@@ -277,6 +279,8 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', preview: true), child: const Text('Preview ticket')),
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'full', save: true), child: Text(context.tr('Save invoice', 'ذخیره فاکتور'))),
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', save: true), child: Text(context.tr('Save ticket', 'ذخیره رسید'))),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'full', printPdf: true), child: Text(context.tr('Print invoice', 'چاپ فاکتور'))),
+          TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'mini', printPdf: true), child: Text(context.tr('Print ticket', 'چاپ رسید'))),
           TextButton(onPressed: _exporting ? null : () => _exportFund(detail, 'xlsx', save: true), child: Text(context.tr('Save Excel', 'ذخیره اکسل'))),
         ]),
         if (_exporting) const LinearProgressIndicator(),
