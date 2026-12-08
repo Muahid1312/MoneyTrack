@@ -1,0 +1,23 @@
+name: Actual invoice samples
+on:
+  push:
+    branches: [feature/professional-financial-reports]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/managed_fund_test.dart --plain-name 'export actual sample invoices for visual review'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: actual-moneytrack-invoices
+          path: report-samples/*.pdf
+          if-no-files-found: error
