@@ -51,6 +51,29 @@ class DocumentBridge(private val activity: FlutterFragmentActivity) {
                         }
                     } catch (_: Exception) { pending = null; camera?.delete(); camera = null; result.error("PICK", "No suitable document or camera provider is available", null) }
                 }
+                "print" -> {
+                    try {
+                        val file = File(call.argument<String>("path") ?: "").canonicalFile
+                        require(file.isFile && file.extension == "pdf" && file.path.startsWith(File(activity.cacheDir, "exports").canonicalPath + File.separator))
+                        val manager = activity.getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+                        manager.print("MoneyTrack invoice", object : android.print.PrintDocumentAdapter() {
+                            override fun onLayout(oldAttributes: android.print.PrintAttributes?, newAttributes: android.print.PrintAttributes?, cancellationSignal: android.os.CancellationSignal?, callback: LayoutResultCallback, extras: android.os.Bundle?) {
+                                if (cancellationSignal?.isCanceled == true) { callback.onLayoutCancelled(); return }
+                                callback.onLayoutFinished(android.print.PrintDocumentInfo.Builder("MoneyTrack.pdf").setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), oldAttributes != newAttributes)
+                            }
+                            override fun onWrite(pages: Array<out android.print.PageRange>, destination: android.os.ParcelFileDescriptor, cancellationSignal: android.os.CancellationSignal, callback: WriteResultCallback) {
+                                Thread {
+                                    try {
+                                        if (cancellationSignal.isCanceled) { callback.onWriteCancelled(); return@Thread }
+                                        java.io.FileOutputStream(destination.fileDescriptor).use { output -> file.inputStream().use { it.copyTo(output) } }
+                                        if (cancellationSignal.isCanceled) callback.onWriteCancelled() else callback.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+                                    } catch (_: Exception) { callback.onWriteFailed("Could not print invoice") }
+                                }.start()
+                            }
+                        }, null)
+                        result.success(null)
+                    } catch (_: Exception) { result.error("PRINT", "Could not open print dialog", null) }
+                }
                 "save" -> {
                     if (pending != null) { result.error("BUSY", "A document picker is already open", null); return@setMethodCallHandler }
                     try {
