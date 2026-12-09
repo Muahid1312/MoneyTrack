@@ -174,6 +174,26 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
 
   Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false, bool save = false, bool printPdf = false}) async {
     if (_exporting) return;
+    final custom = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(context.tr('Report period', 'دوره گزارش')),
+      content: Text(context.tr('Export all records or select a custom date range.', 'تمام ثبت‌ها یا محدوده تاریخ دلخواه را صادر کنید.')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.tr('Cancel', 'لغو'))),
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(context.tr('All time', 'تمام دوره'))),
+        TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(context.tr('Custom range', 'محدوده دلخواه'))),
+      ],
+    ));
+    if (!mounted || custom == null) return;
+    DateTimeRange? range;
+    if (custom) {
+      final now = DateTime.now();
+      final opened = detail.ledger.fund.opened.toLocal();
+      final first = DateTime(opened.year < 1900 ? opened.year : 1900);
+      final last = DateTime(now.year + 10, 12, 31);
+      range = await showDateRangePicker(context: context, firstDate: first, lastDate: last);
+      if (!mounted || range == null) return;
+    }
+    if (_exporting) return;
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     setState(() => _exporting = true);
@@ -181,7 +201,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     try {
       final excel = format == 'xlsx';
       final dari = context.tr('en', 'fa') == 'fa';
-      final bytes = excel ? FundWorkbook.build(detail, dari: dari) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari);
+      final bytes = excel ? FundWorkbook.build(detail, dari: dari, start: range?.start, end: range?.end) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari, start: range?.start, end: range?.end);
       stage = 'write';
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
