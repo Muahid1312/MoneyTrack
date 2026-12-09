@@ -93,6 +93,20 @@ void main() {
     expect(() => FundPeriod(detail,start:later,end:next),throwsArgumentError);
   });
 
+  test('offline export integrity rejects incomplete files and accepts generated reports', () async {
+    final fund = await create(100000);
+    await buy(fund, 25000, 25000);
+    final detail = await repo.get(fund);
+    final workbook = FundWorkbook.build(detail);
+    final pdf = await FundInvoice.pdf(detail);
+    ReportExporter.validateBytes(workbook, 'xlsx');
+    ReportExporter.validateBytes(pdf, 'pdf');
+    expect(() => ReportExporter.validateBytes(Uint8List.fromList(pdf.take(8).toList()), 'pdf'), throwsFormatException);
+    expect(() => ReportExporter.validateBytes(Uint8List.fromList([1,2,3]), 'xlsx'), throwsA(anything));
+    final archive = Archive()..addFile(ArchiveFile('unrelated.txt', 1, [65]));
+    expect(() => ReportExporter.validateBytes(Uint8List.fromList(ZipEncoder().encode(archive)), 'xlsx'), throwsFormatException);
+  });
+
   test('export actual sample invoices for visual review', () async {
     final fund = await create(1000000);
     await repo.purchase(fund, key: key(), items: [
@@ -106,6 +120,9 @@ void main() {
     final dir = Directory('report-samples')..createSync(recursive: true);
     await File('${dir.path}/full-invoice.pdf').writeAsBytes(await FundInvoice.pdf(detail));
     await File('${dir.path}/mini-invoice.pdf').writeAsBytes(await FundInvoice.pdf(detail, mini: true));
+    await File('${dir.path}/fund-report.xlsx').writeAsBytes(FundWorkbook.build(detail));
+    await File('${dir.path}/full-invoice-dari.pdf').writeAsBytes(await FundInvoice.pdf(detail, dari: true));
+    await File('${dir.path}/mini-invoice-dari.pdf').writeAsBytes(await FundInvoice.pdf(detail, mini: true, dari: true));
   });
 
   test('new PDF and XLSX exports preserve ledger and exclude reversed purchases', () async {
