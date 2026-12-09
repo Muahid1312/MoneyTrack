@@ -16,6 +16,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter test test/managed_fund_test.dart --plain-name 'export actual sample invoices for visual review'
+      - run: flutter test test/managed_fund_test.dart --plain-name 'report samples preserve currency precision and mixed Dari text'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -36,11 +37,25 @@ jobs:
           assert cached['Summary']['B6'].value == 6750
           assert cached['Summary']['B7'].value == 3250
           assert sum(row[3] for row in cached['Purchase Items'].iter_rows(min_row=2, values_only=True)) == 6750
+          for iso, value, refund, fmt in [('kwd', 1.234, -0.034, '#,##0.000'), ('jpy', 1234, -34, '#,##0')]:
+              path = p / f'fund-report-{iso}-dari.xlsx'
+              currency_book = load_workbook(path, data_only=True)
+              items = currency_book['Purchase Items']
+              assert items.sheet_view.rightToLeft
+              assert items['D2'].value == value and items['D2'].number_format == fmt
+              assert items['D3'].value == refund and items['D3'].number_format == fmt
           for file in p.glob('*.pdf'):
               with fitz.open(file) as doc:
                   assert len(doc) >= 1
                   if 'mini' in file.name:
                       assert len(doc) == 1
+                  text = ''.join(page.get_text() for page in doc)
+                  if '-kwd-' in file.name:
+                      assert '1.234' in text and '-0.034' in text and '1.200' in text
+                  if '-jpy-' in file.name:
+                      assert '1,234' in text and '-34' in text and '1,200' in text
+                  if file.name == 'mini-invoice.pdf':
+                      assert 'MT-FND-000001' in text
                   for i, page in enumerate(doc):
                       assert page.rect.width > 0 and page.rect.height > 0
                       page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5)).save(p / f'{file.stem}-{i+1}.png')

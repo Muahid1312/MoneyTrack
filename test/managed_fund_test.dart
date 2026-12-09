@@ -119,7 +119,13 @@ void main() {
     ReportExporter.validateBytes(workbook, 'xlsx');
     final pdf = await FundInvoice.pdf(detail);
     ReportExporter.validateBytes(pdf, 'pdf');
-    await expectLater(FundInvoice.pdf(detail, mini: true), throwsUnsupportedError);
+    await expectLater(
+      FundInvoice.pdf(detail, mini: true),
+      throwsA(isA<UnsupportedError>().having(
+        (error) => error.message, 'message',
+        'Receipt exceeds 200 lines; use the full invoice or a shorter reporting period.',
+      )),
+    );
     expect(detail.ledger.expenses, 220000);
     expect((await repo.get(fund)).ledger.cash, before);
     expect(before, 780000);
@@ -143,6 +149,59 @@ void main() {
     await File('${dir.path}/fund-report.xlsx').writeAsBytes(FundWorkbook.build(detail));
     await File('${dir.path}/full-invoice-dari.pdf').writeAsBytes(await FundInvoice.pdf(detail, dari: true));
     await File('${dir.path}/mini-invoice-dari.pdf').writeAsBytes(await FundInvoice.pdf(detail, mini: true, dari: true));
+  });
+
+  test('empty period exports a zero-activity report', () async {
+    final fund = await create(100000);
+    final detail = await repo.get(fund);
+    final next = date.add(const Duration(days: 1));
+    final period = FundPeriod(detail, start: next, end: next);
+    expect(period.events, isEmpty);
+    expect((period.openingCash, period.expenses, period.closingCash), (100000, 0, 100000));
+    final workbook = FundWorkbook.build(detail, dari: true, start: next, end: next);
+    ReportExporter.validateBytes(workbook, 'xlsx');
+    final archive = ZipDecoder().decodeBytes(workbook);
+    expect(archive.findFile('xl/charts/chart1.xml'), isNull);
+    for (final mini in [true, false]) {
+      ReportExporter.validateBytes(
+        await FundInvoice.pdf(detail, mini: mini, dari: true, start: next, end: next), 'pdf',
+      );
+    }
+  });
+
+  test('report samples preserve currency precision and mixed Dari text', () async {
+    final dir = Directory('report-samples')..createSync(recursive: true);
+    for (final currency in [AppCurrency.kwd, AppCurrency.jpy]) {
+      final fund = await repo.create(
+        key: key(), name: 'صورت‌حساب مواد غذایی', provider: 'تمویل‌کننده',
+        currency: currency, initialMinor: 10000, date: date, method: 'Cash',
+        purpose: 'یادداشت‌ها', notes: 'مواد غذایی MT-FND-000001',
+      );
+      final purchase = await repo.purchase(fund, key: key(), cash: 1234,
+        items: [PurchaseLine(name: 'برنج Rice ۲۵', category: 'دسته‌بندی', totalMinor: 1234)],
+        date: date, method: 'Cash',
+      );
+      await repo.refund(fund, key: key(), purchase: purchase, cash: 34, personal: 0,
+        date: date, merchant: 'Shop', method: 'Cash');
+      final detail = await repo.get(fund);
+      expect(detail.ledger.expenses, 1200);
+      final stem = currency.code.toLowerCase();
+      final workbook = FundWorkbook.build(detail, dari: true);
+      ReportExporter.validateBytes(workbook, 'xlsx');
+      final archive = ZipDecoder().decodeBytes(workbook);
+      String xml(String path) => utf8.decode(archive.findFile(path)!.content as List<int>);
+      final styles = xml('xl/styles.xml');
+      expect(styles, contains(currency == AppCurrency.kwd ? 'formatCode="#,##0.000"' : 'numFmtId="3"'));
+      final items = xml('xl/worksheets/sheet3.xml');
+      expect(items, contains(currency == AppCurrency.kwd ? '<v>1.234</v>' : '<v>1234.0</v>'));
+      expect(items, contains(currency == AppCurrency.kwd ? '<v>-0.034</v>' : '<v>-34.0</v>'));
+      await File('${dir.path}/fund-report-$stem-dari.xlsx').writeAsBytes(workbook);
+      for (final mini in [true, false]) {
+        final bytes = await FundInvoice.pdf(detail, mini: mini, dari: true);
+        ReportExporter.validateBytes(bytes, 'pdf');
+        await File('${dir.path}/${mini ? 'mini' : 'full'}-invoice-$stem-dari.pdf').writeAsBytes(bytes);
+      }
+    }
   });
 
   test('new PDF and XLSX exports preserve ledger and exclude reversed purchases', () async {
