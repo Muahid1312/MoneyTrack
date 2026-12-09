@@ -16,8 +16,37 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter test test/managed_fund_test.dart --plain-name 'export actual sample invoices for visual review'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl==3.1.5 pymupdf==1.26.7
+      - run: |
+          python - <<'PY'
+          from openpyxl import load_workbook
+          import fitz
+          from pathlib import Path
+          p = Path('report-samples')
+          w = load_workbook(p / 'fund-report.xlsx')
+          assert w.sheetnames == ['Summary', 'Transactions', 'Purchase Items', 'Category Breakdown']
+          assert w['Summary']['B6'].data_type == 'f'
+          assert w['Transactions'].auto_filter.ref
+          assert w['Purchase Items'].auto_filter.ref
+          assert len(w['Category Breakdown']._charts) == 1
+          cached = load_workbook(p / 'fund-report.xlsx', data_only=True)
+          assert cached['Summary']['B6'].value == 6750
+          assert cached['Summary']['B7'].value == 3250
+          assert sum(row[3] for row in cached['Purchase Items'].iter_rows(min_row=2, values_only=True)) == 6750
+          for file in p.glob('*.pdf'):
+              with fitz.open(file) as doc:
+                  assert len(doc) >= 1
+                  if 'mini' in file.name:
+                      assert len(doc) == 1
+                  for i, page in enumerate(doc):
+                      assert page.rect.width > 0 and page.rect.height > 0
+                      page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5)).save(p / f'{file.stem}-{i+1}.png')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: actual-moneytrack-invoices
-          path: report-samples/*.pdf
+          path: report-samples/
           if-no-files-found: error
