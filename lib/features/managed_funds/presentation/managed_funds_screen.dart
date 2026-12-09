@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../../core/utils/app_language.dart';
 import '../../reports/presentation/reports_screen.dart';
 import '../application/managed_fund_report.dart';
@@ -184,7 +185,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     try {
       final excel = format == 'xlsx';
       final dari = context.usesDari;
-      final bytes = excel ? FundWorkbook.build(detail, dari: dari, start: range?.start, end: range?.end) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari, start: range?.start, end: range?.end);
+      final bytes = excel ? await compute((_) => FundWorkbook.build(detail, dari: dari, start: range?.start, end: range?.end), null) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari, start: range?.start, end: range?.end);
       stage = 'write';
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
@@ -205,6 +206,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(switch (stage) {
+          'generate' when error is UnsupportedError && format == 'mini' => context.tr('Receipt is too long. Use the full invoice or a shorter date range.', 'رسید بسیار طولانی است. فاکتور کامل یا دوره کوتاه‌تر را انتخاب کنید.'),
           'generate' => context.tr('Could not generate report. Check the report data and try again.', 'ساخت گزارش ممکن نشد. اطلاعات گزارش را بررسی کنید.'),
           'write' => context.tr('Could not create file. Check available storage.', 'ایجاد فایل ممکن نشد. فضای ذخیره را بررسی کنید.'),
           'print' => context.tr('Could not open printing. Try saving the PDF first.', 'چاپ ممکن نشد. ابتدا فایل PDF را ذخیره کنید.'),
