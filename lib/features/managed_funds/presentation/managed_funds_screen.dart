@@ -264,10 +264,10 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
           ]),
         ),
         FinanceHero(
-          label: context.tr('Closing entrusted cash', 'موجودی نهایی پول امانی'), amount: money(period.closingCash),
+          label: _summaryRange == null ? context.tr('Available entrusted cash', 'پول امانی موجود') : context.tr('Closing entrusted cash', 'موجودی نهایی پول امانی'), amount: money(period.closingCash),
           details: [(label: context.tr('Opening balance', 'موجودی آغازین'), value: money(period.openingCash)),
             (label: context.tr('Total received', 'مجموع دریافتی'), value: money(period.received)),
-            (label: context.tr('Net expenses', 'مصارف خالص'), value: money(period.expenses))],
+            (label: _summaryRange == null ? context.tr('Purchase expenses', 'مصارف خرید') : context.tr('Net expenses', 'مصارف خالص'), value: money(period.expenses))],
         ),
         const SizedBox(height: 8),
         if (fund.status == FundStatus.active)
