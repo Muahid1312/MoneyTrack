@@ -1,3 +1,4 @@
+import 'package:archive/archive.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -69,15 +70,36 @@ abstract final class ReportExporter {
     final name=SecureCrypto.random(12).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();final file=File(p.join(folder.path,'moneytrack-report-$name.${asPdf?'pdf':'csv'}'));
     await file.writeAsBytes(asPdf?await pdf(document):utf8.encode(csv(document)),flush:true);return file;
   }
+  static void validateBytes(Uint8List bytes, String extension) {
+    if (extension == 'pdf') {
+      if (bytes.length < 10 || String.fromCharCodes(bytes.take(5)) != '%PDF-' ||
+          !String.fromCharCodes(bytes.skip(bytes.length > 1024 ? bytes.length - 1024 : 0)).contains('%%EOF')) {
+        throw const FormatException('Incomplete PDF export');
+      }
+    } else if (extension == 'xlsx') {
+      final archive = ZipDecoder().decodeBytes(bytes, verify: true);
+      for (final path in ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']) {
+        if (archive.findFile(path) == null) throw const FormatException('Incomplete workbook export');
+      }
+    } else {
+      throw ArgumentError('Invalid report format');
+    }
+  }
   static Future<File> writeBytes(Uint8List bytes, String extension) async {
     AccessGuard.writable();
-    if (!['pdf','xlsx'].contains(extension)) throw ArgumentError('Invalid report format');
+    validateBytes(bytes, extension);
     final folder = Directory(p.join((await getTemporaryDirectory()).path,'exports'));
     await folder.create(recursive:true);
     final name=SecureCrypto.random(12).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
     final file=File(p.join(folder.path,'moneytrack-report-$name.$extension'));
-    await file.writeAsBytes(bytes,flush:true);
-    return file;
+    try {
+      await file.writeAsBytes(bytes,flush:true);
+      if (await file.length() != bytes.length) throw const FormatException('Incomplete file write');
+      return file;
+    } catch (_) {
+      try { if (await file.exists()) await file.delete(); } catch (_) {}
+      rethrow;
+    }
   }
   static Future<ShareResultStatus> share(File file,{Rect? origin}) async {AccessGuard.writable();final result=await SharePlus.instance.share(ShareParams(files:[XFile(file.path)],subject:'MoneyTrack export',sharePositionOrigin:origin));return result.status;}
   static Future<void> cleanup({bool all=false}) async {final root=Directory(p.join((await getTemporaryDirectory()).path,'exports'));if(!await root.exists())return;
