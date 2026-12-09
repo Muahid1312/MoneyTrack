@@ -107,6 +107,26 @@ void main() {
     expect(() => ReportExporter.validateBytes(Uint8List.fromList(ZipEncoder().encode(archive)), 'xlsx'), throwsFormatException);
   });
 
+  test('large offline reports preserve totals and reject oversized mini receipts', () async {
+    final fund = await create(1000000);
+    for (var i = 0; i < 220; i++) {
+      await buy(fund, 1000, 1000);
+    }
+    final detail = await repo.get(fund);
+    final before = detail.ledger.cash;
+    final timer = Stopwatch()..start();
+    final workbook = FundWorkbook.build(detail);
+    ReportExporter.validateBytes(workbook, 'xlsx');
+    final pdf = await FundInvoice.pdf(detail);
+    ReportExporter.validateBytes(pdf, 'pdf');
+    await expectLater(FundInvoice.pdf(detail, mini: true), throwsUnsupportedError);
+    expect(detail.ledger.expenses, 220000);
+    expect((await repo.get(fund)).ledger.cash, before);
+    expect(before, 780000);
+    timer.stop();
+    print('Large report fixture: 220 purchases, ${timer.elapsedMilliseconds} ms, PDF ${pdf.length} bytes, XLSX ${workbook.length} bytes');
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('export actual sample invoices for visual review', () async {
     final fund = await create(1000000);
     await repo.purchase(fund, key: key(), items: [
