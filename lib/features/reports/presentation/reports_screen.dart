@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'dart:io';
 import '../../../core/utils/app_language.dart';
 import '../../../core/widgets/app_card.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -100,8 +102,10 @@ class _PreviewState extends State<ReportPreviewScreen>{
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     setState(() { _busy = true; _message = null; });
+    var stage = 'generate';
     try {
       final file = await ReportExporter.write(widget.document, pdf);
+      stage = preview ? 'preview' : 'share';
       if (!mounted) return;
       if (preview) {
         await DocumentBridge.open(file);
@@ -110,9 +114,16 @@ class _PreviewState extends State<ReportPreviewScreen>{
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _message = error is UnsupportedError
-          ? 'The PDF font cannot display some characters. CSV preserves Unicode text.'
-          : 'Export unavailable. Unlock the app and try again. For PDF, limit the result to 1,000 records.');
+        final message = error is UnsupportedError
+          ? context.tr('Some characters are unsupported by the PDF font. Try CSV.', 'بعضی حروف در فونت PDF پشتیبانی نمی‌شوند. CSV را امتحان کنید.')
+          : error is FileSystemException
+            ? context.tr('Cannot write the report. Check available storage and try again.', 'ذخیره گزارش ممکن نیست. فضای خالی دستگاه را بررسی کنید.')
+            : error is PlatformException && stage == 'preview'
+              ? context.tr('Cannot open the report. Check that a PDF viewer is installed.', 'گزارش باز نشد. برنامه نمایش PDF را بررسی کنید.')
+              : stage == 'share'
+                ? context.tr('Sharing failed. Please try again.', 'اشتراک‌گذاری ناموفق بود. دوباره تلاش کنید.')
+                : context.tr('Cannot generate the report. Unlock the app or select fewer records.', 'ساخت گزارش ممکن نیست. قفل برنامه را باز کنید یا ثبت‌های کمتری انتخاب کنید.');
+        setState(() => _message = message);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
