@@ -33,6 +33,11 @@ jobs:
           assert w['Transactions'].auto_filter.ref
           assert w['Purchase Items'].auto_filter.ref
           assert len(w['Category Breakdown']._charts) == 1
+          def check_chart_data(book, last_row):
+              series = book['Category Breakdown']._charts[0].series[0]
+              assert series.cat.strRef.f == f"'Category Breakdown'!$A$2:$A${last_row}"
+              assert series.val.numRef.f == f"'Category Breakdown'!$B$2:$B${last_row}"
+          check_chart_data(w, 2)
           cached = load_workbook(p / 'fund-report.xlsx', data_only=True)
           assert cached['Summary']['B6'].value == 6750
           assert cached['Summary']['B7'].value == 3250
@@ -41,6 +46,7 @@ jobs:
               path = p / f'fund-report-{iso}-dari.xlsx'
               currency_book = load_workbook(path, data_only=True)
               items = currency_book['Purchase Items']
+              check_chart_data(currency_book, 3)
               assert items.sheet_view.rightToLeft
               assert items['D2'].value == value and items['D2'].number_format == fmt
               assert items['D3'].value == refund and items['D3'].number_format == fmt

@@ -24,7 +24,7 @@
 | MT0-02 | 🟢 | Verified PDF-only spacing correction on the mixed-script sample; other inputs and devices are not implied. | `fund_invoice.dart` and generated mixed-script samples |
 | MT0-03 | 🟢 | Verified KWD and JPY positive amounts, negative refunds, and currency-specific XLSX cell formats; native spreadsheet rendering remains separate. | `fund_invoice.dart`, `fund_workbook.dart`, `test/managed_fund_test.dart` |
 | MT0-04 | 🟢 | Synthetic SQLite migration, rollback, receipt restore, and history checks passed locally on the baseline. | `tool/check_sqlite.py`; no changes required |
-| MT0-05 | 🔴 | Native Excel and Google Sheets import/visual review pending. LibreOffice is not equivalent. | Workbook artifact above |
+| MT0-05 | 🔴 | Google Sheets preserved formulas, filters, freeze panes and Dari RTL, but dropped the original chart. Fix the literal chart end-row token and verify the actual new export. Native Excel remains open. | Workbook artifact above |
 | MT0-06 | 🔴 | Test offline native save/print/share, canceled picker, insufficient storage and partial destination files. Temporary-file cleanup and basic corruption checks are not proof for a destination provider. | `DocumentBridge.kt`, `report_exporter.dart`, release QA checklist |
 | MT0-07 | 🔴 | Build Android on the same passing commit; current application ID is com.moneytrack.moneytrack and the manifest build identifies as 3.4.0+8. Confirm the intended release version, signing identity and increasing version code; rehearse upgrade and restore with populated test data. | `pubspec.yaml`, Android Gradle config, backup and migration fixtures |
 | MT0-08 | 🔴 | Inspect release logs on Android and confirm no private financial data escapes. Device testing is reserved for the product owner. | Device checklist and redacted test evidence |
@@ -37,6 +37,12 @@
 3. With airplane mode on, run the AFN sample above and compare the dashboard with A4 PDF, 80 mm mini PDF and XLSX. Repeat in Dari, with a selected date range, an advance/reimbursement, a merchant refund and a reversal.
 4. Try a large report and an empty period. Cancel save/share, check print preview, test storage-full recovery and verify that no report operation changes balances. Check fallback to A4 for an oversized receipt.
 5. Report device/OS and any visible defects with synthetic data. Release requires these checks, a separate signed upgrade gate, and explicit owner approval.
+
+## Chart compatibility addendum
+
+- Google Sheets imported the exact `11c6add` AFN and Dari KWD workbooks. It retained formulas and correct totals, filters, freeze panes and Dari right-to-left formatting, but dropped both embedded charts.
+- The chart formulas contained a literal `$end` instead of the final row number. An A/B import of the same AFN workbook with only the two chart ranges corrected retained the chart in Google Sheets. The exporter now interpolates the numeric end row and CI checks the chart references for one and multiple categories.
+- The debug APK for `11c6add` was compiled and signature-verified (com.moneytrack.moneytrack, version 3.4.0, code 8). It predates this chart correction and its signer does not establish compatibility with any installed release. Use only a clean test target until an exact new APK and a signed migration rehearsal are verified.
 
 ## v5 boundary
 
