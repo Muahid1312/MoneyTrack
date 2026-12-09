@@ -18,8 +18,9 @@ abstract final class FundInvoice {
     final period = FundPeriod(detail, start: start, end: end);
     final regular = pw.Font.ttf(await rootBundle.load('assets/report_fonts/DejaVuSans.ttf'));
     final bold = pw.Font.ttf(await rootBundle.load('assets/report_fonts/DejaVuSans-Bold.ttf'));
-    final arabic = pw.Font.ttf(await rootBundle.load('assets/report_fonts/NotoSansArabic-Regular.ttf'));
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: regular, bold: bold, fontFallback: [arabic]));
+    final arabic = pw.Font.ttf(await rootBundle.load(dari ? 'assets/report_fonts/Vazirmatn-Regular.ttf' : 'assets/report_fonts/NotoSansArabic-Regular.ttf'));
+    final dariBold = dari ? pw.Font.ttf(await rootBundle.load('assets/report_fonts/Vazirmatn-Bold.ttf')) : bold;
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: dari ? arabic : regular, bold: dariBold, fontFallback: [regular, arabic]));
     final muted = PdfColor.fromHex('#63746C');
     final green = PdfColor.fromHex('#183D32');
     final generated = DateTime.now().toIso8601String().split('T').first;
