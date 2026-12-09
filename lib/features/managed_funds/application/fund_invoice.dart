@@ -28,7 +28,8 @@ abstract final class FundInvoice {
       pw.Container(width: 32, height: 32, padding: const pw.EdgeInsets.all(5), decoration: pw.BoxDecoration(color: green, borderRadius: const pw.BorderRadius.all(pw.Radius.circular(7))), child: pw.Container(decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.white, width: 1.4), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4))), alignment: pw.Alignment.centerRight, child: pw.Container(width: 9, height: 7, decoration: pw.BoxDecoration(color: PdfColors.white, borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)))))),
       pw.SizedBox(width: 8), pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('MoneyTrack', style: pw.TextStyle(color: green, fontSize: mini ? 17 : 23, fontWeight: pw.FontWeight.bold)), pw.Text(tr('Your Money. Your Control.'), style: pw.TextStyle(color: muted, fontSize: 7))]),
     ]);
-    String money(int n) => '${NumberFormat('#,##0.00', 'en_US').format(num.parse(Money.plain(n, fund.currency)))} ${fund.currency.code}';
+    final numberFormat = NumberFormat('#,##0.00', 'en_US');
+    String money(int n) => '${numberFormat.format(num.parse(Money.plain(n, fund.currency)))} ${fund.currency.code}';
     pw.Widget label(String name, String value) => pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 3),
       child: pw.Row(children: [
@@ -55,6 +56,9 @@ abstract final class FundInvoice {
       ]),
     ));
     pw.Widget ticketEdge() => pw.Row(children: List.generate(18, (_) => pw.Expanded(child: pw.Container(height: 3, margin: const pw.EdgeInsets.symmetric(horizontal: 2), decoration: pw.BoxDecoration(color: PdfColor.fromHex('#DDE6E1'), borderRadius: const pw.BorderRadius.all(pw.Radius.circular(2)))))));
+    if (mini && rows.length > 200) {
+      throw UnsupportedError('Receipt exceeds 200 lines; use the full invoice or a shorter reporting period.');
+    }
     if (mini) {
       // A continuous receipt uses a single page whose height is measured
       // by the PDF layout engine, rather than estimated from row count.
@@ -105,9 +109,8 @@ abstract final class FundInvoice {
       ));
       return doc.save();
     }
-    final ticketHeight = (145.0 + rows.fold<double>(0, (height, row) => height + 9.0 + (row.first.length ~/ 18) * 4.5)).clamp(160.0, 4500.0).toDouble();
     doc.addPage(pw.MultiPage(
-      pageFormat: mini ? PdfPageFormat(80 * PdfPageFormat.mm, ticketHeight * PdfPageFormat.mm) : PdfPageFormat.a4,
+      pageFormat: PdfPageFormat.a4,
       margin: pw.EdgeInsets.all(mini ? 10 : 32),
       maxPages: 1000,
       textDirection: direction,
