@@ -2,6 +2,7 @@ import '../../../core/utils/app_language.dart';
 import '../../reports/presentation/reports_screen.dart';
 import '../application/managed_fund_report.dart';
 import '../application/fund_invoice.dart';
+import '../application/fund_period.dart';
 import '../application/fund_workbook.dart';
 import '../../reports/application/report_exporter.dart';
 import '../../../core/widgets/finance_hero.dart';
@@ -171,36 +172,18 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
   }
 
   bool _exporting = false;
+  DateTimeRange? _summaryRange;
 
   Future<void> _exportFund(ManagedFundDetail detail, String format, {bool preview = false, bool save = false, bool printPdf = false}) async {
     if (_exporting) return;
-    final custom = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-      title: Text(context.tr('Report period', 'دوره گزارش')),
-      content: Text(context.tr('Export all records or select a custom date range.', 'تمام ثبت‌ها یا محدوده تاریخ دلخواه را صادر کنید.')),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(context.tr('Cancel', 'لغو'))),
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(context.tr('All time', 'تمام دوره'))),
-        TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(context.tr('Custom range', 'محدوده دلخواه'))),
-      ],
-    ));
-    if (!mounted || custom == null) return;
-    DateTimeRange? range;
-    if (custom) {
-      final now = DateTime.now();
-      final opened = detail.ledger.fund.opened.toLocal();
-      final first = DateTime(opened.year < 1900 ? opened.year : 1900);
-      final last = DateTime(now.year + 10, 12, 31);
-      range = await showDateRangePicker(context: context, firstDate: first, lastDate: last);
-      if (!mounted || range == null) return;
-    }
-    if (_exporting) return;
+    final range = _summaryRange;
     final size = MediaQuery.sizeOf(context);
     final origin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     setState(() => _exporting = true);
     var stage = 'generate';
     try {
       final excel = format == 'xlsx';
-      final dari = context.tr('en', 'fa') == 'fa';
+      final dari = context.usesDari;
       final bytes = excel ? FundWorkbook.build(detail, dari: dari, start: range?.start, end: range?.end) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari, start: range?.start, end: range?.end);
       stage = 'write';
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
@@ -238,9 +221,11 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
   Widget _overview(ManagedFundDetail detail) {
     final ledger = detail.ledger;
     final fund = ledger.fund;
+    final period = FundPeriod(detail, start: _summaryRange?.start, end: _summaryRange?.end);
+    final included = period.events.map((e) => e.id).toSet();
     String money(int minor) => Money.format(minor, fund.currency);
     final events = ledger.events.reversed.where((event) {
-      if (!_filter.includes(event.kind)) return false;
+      if (!included.contains(event.id) || !_filter.includes(event.kind)) return false;
       final items = detail.items[event.id] ?? const <PurchaseLine>[];
       return [
         _eventLabel(event),
@@ -267,10 +252,22 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
           Text(
             'Expected completion: ${DateFormat.yMMMd().format(fund.expected!)}',
           ),
+        ListTile(
+          title: Text(context.tr('Report period', 'دوره گزارش')),
+          subtitle: Text(_summaryRange == null ? context.tr('All time', 'تمام دوره') : '${DateFormat.yMMMd().format(_summaryRange!.start)} – ${DateFormat.yMMMd().format(_summaryRange!.end)}'),
+          trailing: Wrap(children: [
+            if (_summaryRange != null) IconButton(icon: const Icon(Icons.clear), onPressed: _exporting ? null : () => setState(() => _summaryRange = null)),
+            IconButton(icon: const Icon(Icons.date_range), onPressed: _exporting ? null : () async {
+              final range = await showDateRangePicker(context: context, firstDate: DateTime(1900), lastDate: DateTime(DateTime.now().year + 10,12,31), initialDateRange: _summaryRange);
+              if (mounted && range != null) setState(() => _summaryRange = range);
+            }),
+          ]),
+        ),
         FinanceHero(
-          label: 'Available entrusted cash', amount: money(ledger.cash),
-          details: [(label: 'Total received', value: money(ledger.received)),
-            (label: 'Purchase expenses', value: money(ledger.expenses))],
+          label: context.tr('Closing entrusted cash', 'موجودی نهایی پول امانی'), amount: money(period.closingCash),
+          details: [(label: context.tr('Opening balance', 'موجودی آغازین'), value: money(period.openingCash)),
+            (label: context.tr('Total received', 'مجموع دریافتی'), value: money(period.received)),
+            (label: context.tr('Net expenses', 'مصارف خالص'), value: money(period.expenses))],
         ),
         const SizedBox(height: 8),
         if (fund.status == FundStatus.active)
@@ -295,7 +292,7 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
               ],
             ),
           ),
-        Align(
+        if (_summaryRange == null) Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
             onPressed: () => _page<void>(context, ReportPreviewScreen(
@@ -323,9 +320,9 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Column(
               children: [
-                _AmountRow('Paid from entrusted cash', money(ledger.cashSpent)),
-                _AmountRow('Personal advances', money(ledger.advanced)),
-                _AmountRow(
+                if (_summaryRange == null) _AmountRow('Paid from entrusted cash', money(ledger.cashSpent)),
+                if (_summaryRange == null) _AmountRow('Personal advances', money(ledger.advanced)),
+                if (_summaryRange == null) _AmountRow(
                   'Reimbursed directly',
                   money(ledger.directReimbursements),
                 ),
@@ -335,16 +332,16 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
                 ),
                 _AmountRow(
                   'Outstanding reimbursement',
-                  money(ledger.outstanding),
+                  money(period.closingOutstanding),
                 ),
                 _AmountRow(
-                  ledger.shortfall > 0
+                  period.shortfall > 0
                       ? 'Reimbursement shortfall'
                       : 'Available to return',
                   money(
-                    ledger.shortfall > 0
-                        ? ledger.shortfall
-                        : ledger.netReturnable,
+                    period.shortfall > 0
+                        ? period.shortfall
+                        : period.returnable,
                   ),
                 ),
               ],
