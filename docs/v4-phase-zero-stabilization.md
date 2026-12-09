@@ -47,3 +47,9 @@
 ## v5 boundary
 
 No v5 implementation. Existing transfers, budgets, savings goals and recurring rules already overlap with proposals. Reconcile remaining gaps and present a final, approval-ready specification only after the Phase 0 gate passes.
+
+## Single-phone smoke testing
+
+Use only the `moneytrack-isolated-qa` artifact when the production app is already installed. The explicit `MONEYTRACK_ISOLATED_QA=1` build flag only changes the Android debug variant. This build has package `com.moneytrack.moneytrack.qa`, launcher name **MoneyTrack QA**, and its own private file-provider authority and data directory. The regular app keeps package `com.moneytrack.moneytrack` and the **MoneyTrack** label. The CI workflow verifies the isolated APK's identity and writes a SHA-256 checksum before upload.
+
+Start with synthetic transactions in **MoneyTrack QA**. Do not uninstall the regular app, choose an installer offer to update it, or give the QA app a real financial backup. Side-by-side smoke testing and an in-place signed upgrade are different gates.

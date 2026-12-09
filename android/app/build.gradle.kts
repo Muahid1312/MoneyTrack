@@ -8,6 +8,8 @@ plugins {
 // Credentials are supplied only by the local build environment, never source control.
 val releaseSecrets = listOf("MONEYTRACK_RELEASE_STORE_FILE", "MONEYTRACK_RELEASE_STORE_PASSWORD",
     "MONEYTRACK_RELEASE_KEY_ALIAS", "MONEYTRACK_RELEASE_KEY_PASSWORD").associateWith { System.getenv(it) }
+// Explicit opt-in for a test APK that cannot replace the normal app.
+val isolatedQa = providers.environmentVariable("MONEYTRACK_ISOLATED_QA").orNull == "1"
 val hasReleaseSigning = releaseSecrets.values.all { !it.isNullOrBlank() }
 require(hasReleaseSigning || releaseSecrets.values.all { it.isNullOrBlank() }) {
     "Release signing requires all four MONEYTRACK_RELEASE_* environment variables"
@@ -29,6 +31,7 @@ android {
 
     defaultConfig {
         applicationId = "com.moneytrack.moneytrack"
+        manifestPlaceholders["moneyTrackAppLabel"] = "MoneyTrack"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(23, flutter.minSdkVersion)
@@ -49,6 +52,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (isolatedQa) {
+                applicationIdSuffix = ".qa"
+                manifestPlaceholders["moneyTrackAppLabel"] = "MoneyTrack QA"
+            }
+        }
         release {
             // Without credentials this is an unsigned verification artifact.
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("privateRelease")

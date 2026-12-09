@@ -27,3 +27,31 @@ jobs:
         with:
           name: moneytrack-debug-test
           path: build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Build isolated MoneyTrack QA APK
+        env:
+          MONEYTRACK_ISOLATED_QA: "1"
+        run: flutter build apk --debug --no-pub
+      - name: Verify isolated package, label and file provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          badging="$("$aapt2" dump badging "$apk")"
+          manifest="$("$aapt2" dump xmltree --file AndroidManifest.xml "$apk")"
+          grep -F "package: name='com.moneytrack.moneytrack.qa'" <<< "$badging"
+          grep -F "application-label:'MoneyTrack QA'" <<< "$badging"
+          grep -F "com.moneytrack.moneytrack.qa.privatefiles" <<< "$manifest"
+          if grep -Fq "com.moneytrack.moneytrack.privatefiles" <<< "$manifest"; then
+            echo "Unexpected production file-provider authority" >&2
+            exit 1
+          fi
+          mkdir -p build/isolated-qa
+          cp "$apk" build/isolated-qa/MoneyTrack-QA.apk
+          (cd build/isolated-qa && sha256sum MoneyTrack-QA.apk > MoneyTrack-QA.apk.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moneytrack-isolated-qa
+          path: build/isolated-qa/
+          if-no-files-found: error
