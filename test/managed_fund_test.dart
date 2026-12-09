@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:moneytrack/features/managed_funds/application/fund_period.dart';
 import 'package:archive/archive.dart';
 import 'package:moneytrack/features/managed_funds/application/fund_invoice.dart';
 import 'package:moneytrack/features/managed_funds/application/fund_workbook.dart';
@@ -66,6 +67,32 @@ void main() {
   });
   tearDown(() => fixture.close());
 
+  test('period totals reconcile across opening balance, refund, reversal and workbook', () async {
+    final fund = await create(100000);
+    final purchase = await buy(fund, 30000, 20000);
+    final next = date.add(const Duration(days: 1));
+    final later = date.add(const Duration(days: 2));
+    final refund = await repo.refund(fund, key: key(), purchase: purchase, cash: 5000, personal: 0, date: next, merchant: 'Shop', method: 'Cash');
+    await repo.reimburse(fund, key: key(), purchase: purchase, amount: 4000, fromFund: false, date: next, provider: 'Father', method: 'Cash');
+    await repo.reverse(fund, key: key(), target: refund, date: later, reason: 'Correction');
+    final detail = await repo.get(fund);
+    final p = FundPeriod(detail, start: next, end: next);
+    expect((p.openingCash,p.received,p.expenses,p.closingCash,p.closingOutstanding,p.returnable),(80000,0,-5000,85000,6000,79000));
+    final all = FundPeriod(detail);
+    expect((all.received,all.expenses,all.closingCash,all.closingOutstanding),(detail.ledger.received,detail.ledger.expenses,detail.ledger.cash,detail.ledger.outstanding));
+    final archive = ZipDecoder().decodeBytes(FundWorkbook.build(detail,start:next,end:next));
+    final summary = utf8.decode(archive.findFile('xl/worksheets/sheet1.xml')!.content as List<int>);
+    expect(summary, contains('<v>-50.0</v>'));
+    expect(summary, contains('<v>850.0</v>'));
+    for (final dari in [false,true]) {
+      final bytes = await FundInvoice.pdf(detail,start:next,end:next,dari:dari);
+      expect(ascii.decode(bytes.take(5).toList()), '%PDF-');
+    }
+    expect(FundPeriod(detail,start:later,end:later).expenses,5000);
+    expect(FundPeriod(detail,start:later.add(const Duration(days:1)),end:later.add(const Duration(days:1))).events,isEmpty);
+    expect(() => FundPeriod(detail,start:later,end:next),throwsArgumentError);
+  });
+
   test('export actual sample invoices for visual review', () async {
     final fund = await create(1000000);
     await repo.purchase(fund, key: key(), items: [
@@ -92,7 +119,7 @@ void main() {
     String sheet(int n) => utf8.decode(archive.findFile('xl/worksheets/sheet$n.xml')!.content as List<int>);
     expect(sheet(1), contains('<v>2500.0</v>'));
     expect(sheet(3), contains('Groceries'));
-    expect(sheet(3), isNot(contains('<v>1000.0</v>')));
+    expect(sheet(3), contains('<v>-1000.0</v>'));
     for (final mini in [false, true]) {
       final bytes = await FundInvoice.pdf(detail, mini: mini);
       expect(ascii.decode(bytes.take(5).toList()), '%PDF-');
