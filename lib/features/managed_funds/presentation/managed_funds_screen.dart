@@ -180,7 +180,8 @@ class _ManagedFundState extends ConsumerState<ManagedFundScreen> {
     var stage = 'generate';
     try {
       final excel = format == 'xlsx';
-      final bytes = excel ? FundWorkbook.build(detail) : await FundInvoice.pdf(detail, mini: format == 'mini');
+      final dari = context.tr('en', 'fa') == 'fa';
+      final bytes = excel ? FundWorkbook.build(detail, dari: dari) : await FundInvoice.pdf(detail, mini: format == 'mini', dari: dari);
       stage = 'write';
       final file = await ReportExporter.writeBytes(bytes, excel ? 'xlsx' : 'pdf');
       if (!mounted) return;
