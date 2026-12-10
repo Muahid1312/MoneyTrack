@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../../../core/utils/staged_export.dart';
 import '../../../data/storage/access_guard.dart';
 import '../../../data/storage/app_runtime.dart';
 import '../../../data/storage/generation_store.dart';
@@ -33,7 +34,14 @@ class _BackupState extends ConsumerState<BackupScreen>{
       await AccessGuard.waitForUnlock();AccessGuard.writable();
       final folder=Directory(p.join((await getTemporaryDirectory()).path,'exports'));await folder.create(recursive:true);
       final token=SecureCrypto.random(12).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();final file=File(p.join(folder.path,'moneytrack-backup-$token.mtbackup'));
-      await file.writeAsBytes(encrypted,flush:true);
+      AccessGuard.writable();
+      await writeStagedExport(
+        file,
+        byteCount: encrypted.length,
+        write: (staging) async {
+          await staging.writeAsBytes(encrypted, flush: true);
+        },
+      );
       if(!mounted)return;
       final result=await ReportExporter.share(file,origin:Rect.fromLTWH(MediaQuery.sizeOf(context).width/2,MediaQuery.sizeOf(context).height/2,1,1));
       if(result==ShareResultStatus.success)await runtime.preferences.setInt('backup.lastShared',DateTime.now().millisecondsSinceEpoch);
@@ -49,10 +57,32 @@ class _BackupState extends ConsumerState<BackupScreen>{
     final stamp=ref.read(appRuntimeProvider)?.preferences.getInt('backup.lastShared');
     return stamp==null?'No confirmed backup share yet':DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(stamp));
   }
-  Future<void> _choose() async {if(_busy)return;setState(()=>_busy=true);
-    try {final file=await DocumentBridge.pick('backup');if(file!=null){BackupCodec.inspect(file.bytes);setState((){_selected=file;_message='Format recognized. Enter the backup passphrase to authenticate and validate it.';});}}
-    catch(_){if(mounted)setState(()=>_message='Unsupported, unreadable or oversized backup. Live data is unchanged.');}
-    finally {if(mounted)setState(()=>_busy=false);}}
+  Future<void> _choose() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final file = await DocumentBridge.pick('backup');
+      if (!mounted || file == null) return;
+      BackupCodec.inspect(file.bytes);
+      _restorePass.clear();
+      _pin.clear();
+      setState(() {
+        _selected = file;
+        _message = 'Format recognized. Enter the backup passphrase to authenticate and validate it.';
+      });
+    } catch (_) {
+      if (mounted) {
+        _restorePass.clear();
+        _pin.clear();
+        setState(() {
+          _selected = null;
+          _message = 'Unsupported, unreadable or oversized backup. Live data is unchanged.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
   Future<void> _restore() async {
     if(_busy||_selected==null)return;setState(()=>_busy=true);PreparedGeneration? stage;
     final runtime=ref.read(appRuntimeProvider)!;

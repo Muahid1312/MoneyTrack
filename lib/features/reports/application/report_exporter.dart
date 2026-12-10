@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
+import '../../../core/utils/staged_export.dart';
 import '../../../data/storage/access_guard.dart';
 import '../../security/application/security_service.dart';
 import 'report_service.dart';
@@ -66,9 +67,10 @@ abstract final class ReportExporter {
       ];}));return output.save();
   }
   static Future<File> write(ReportDocument document,bool asPdf) async {
-    AccessGuard.writable();final folder=Directory(p.join((await getTemporaryDirectory()).path,'exports'));await folder.create(recursive:true);
-    final name=SecureCrypto.random(12).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();final file=File(p.join(folder.path,'moneytrack-report-$name.${asPdf?'pdf':'csv'}'));
-    await file.writeAsBytes(asPdf?await pdf(document):utf8.encode(csv(document)),flush:true);return file;
+    AccessGuard.writable();
+    if (asPdf) return writeBytes(await pdf(document), 'pdf');
+    final bytes = utf8.encode(csv(document));
+    return _writeExport(bytes, 'csv');
   }
   static void validateBytes(Uint8List bytes, String extension) {
     if (extension == 'pdf') {
@@ -88,20 +90,25 @@ abstract final class ReportExporter {
   static Future<File> writeBytes(Uint8List bytes, String extension) async {
     AccessGuard.writable();
     validateBytes(bytes, extension);
-    final folder = Directory(p.join((await getTemporaryDirectory()).path,'exports'));
-    await folder.create(recursive:true);
-    final name=SecureCrypto.random(12).map((v)=>v.toRadixString(16).padLeft(2,'0')).join();
-    final file=File(p.join(folder.path,'moneytrack-report-$name.$extension'));
-    try {
-      await file.writeAsBytes(bytes,flush:true);
-      if (await file.length() != bytes.length) throw const FormatException('Incomplete file write');
-      return file;
-    } catch (_) {
-      try { if (await file.exists()) await file.delete(); } catch (_) {}
-      rethrow;
-    }
+    return _writeExport(bytes, extension);
+  }
+
+  static Future<File> _writeExport(List<int> bytes, String extension) async {
+    AccessGuard.writable();
+    final folder = Directory(p.join((await getTemporaryDirectory()).path, 'exports'));
+    await folder.create(recursive: true);
+    AccessGuard.writable();
+    final name = SecureCrypto.random(12).map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+    final file = File(p.join(folder.path, 'moneytrack-report-$name.$extension'));
+    return writeStagedExport(
+      file,
+      byteCount: bytes.length,
+      write: (staging) async {
+        await staging.writeAsBytes(bytes, flush: true);
+      },
+    );
   }
   static Future<ShareResultStatus> share(File file,{Rect? origin}) async {AccessGuard.writable();final result=await SharePlus.instance.share(ShareParams(files:[XFile(file.path)],subject:'MoneyTrack export',sharePositionOrigin:origin));return result.status;}
   static Future<void> cleanup({bool all=false}) async {final root=Directory(p.join((await getTemporaryDirectory()).path,'exports'));if(!await root.exists())return;
-    await for(final file in root.list(followLinks:false)){if(file is File&&RegExp(r'^moneytrack-(report|backup)-[0-9a-f]+\.(pdf|csv|xlsx|mtbackup)$').hasMatch(p.basename(file.path))&&(all||DateTime.now().difference(await file.lastModified()).inHours>=24))await file.delete();}}
+    await for(final file in root.list(followLinks:false)){if(file is File&&RegExp(r'^moneytrack-(report|backup)-[0-9a-f]+\.(pdf|csv|xlsx|mtbackup)(\.part)?$').hasMatch(p.basename(file.path))&&(all||DateTime.now().difference(await file.lastModified()).inHours>=24))await file.delete();}}
 }

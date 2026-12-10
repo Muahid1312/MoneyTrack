@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
@@ -108,14 +109,25 @@ class DocumentBridge(private val activity: FlutterFragmentActivity) {
             val file = exportFile
             exportFile = null
             if (status != Activity.RESULT_OK) { result.success(false); return true }
+            val uri = intent?.data
             Thread {
+                val resolver = activity.contentResolver
                 try {
-                    val uri = intent?.data ?: throw IllegalArgumentException()
+                    val target = uri ?: throw IllegalArgumentException()
                     val source = file ?: throw IllegalStateException()
-                    val output = activity.contentResolver.openOutputStream(uri, "w") ?: throw IllegalStateException()
+                    val output = resolver.openOutputStream(target, "w") ?: throw IllegalStateException()
                     output.use { dest -> source.inputStream().use { it.copyTo(dest) } }
                     activity.runOnUiThread { result.success(true) }
-                } catch (_: Exception) { activity.runOnUiThread { result.error("SAVE", "Could not save report", null) } }
+                } catch (_: Exception) {
+                    // ACTION_CREATE_DOCUMENT creates a new document, never overwrites one.
+                    // Remove its incomplete copy if the destination provider allows deletion.
+                    try {
+                        if (uri != null && DocumentsContract.isDocumentUri(activity, uri)) {
+                            DocumentsContract.deleteDocument(resolver, uri)
+                        }
+                    } catch (_: Exception) { /* Preserve the original save error. */ }
+                    activity.runOnUiThread { result.error("SAVE", "Could not save report", null) }
+                }
             }.start()
             return true
         }

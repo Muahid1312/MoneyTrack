@@ -1,5 +1,6 @@
 import '../../../data/storage/access_guard.dart';
 import '../../security/application/security_service.dart';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -9,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/currency.dart';
 import '../../../core/utils/csv_exporter.dart';
+import '../../../core/utils/staged_export.dart';
 import '../../../data/models/transaction.dart';
 
 /// Writes a CSV file locally and hands it to the system share sheet so the
@@ -22,8 +24,15 @@ abstract final class DataExportService {
     final name = 'moneytrack-report-$token.csv';
     final file = File(p.join(dir.path, name));
     // UTF-8 BOM so spreadsheet apps detect encoding for non-ASCII notes.
-    await file.writeAsString('\uFEFF${CsvExporter.build(txs, currency.code)}', flush: true);
-    return file;
+    final bytes = utf8.encode('\uFEFF${CsvExporter.build(txs, currency.code)}');
+    AccessGuard.writable();
+    return writeStagedExport(
+      file,
+      byteCount: bytes.length,
+      write: (staging) async {
+        await staging.writeAsBytes(bytes, flush: true);
+      },
+    );
   }
 
   static Future<ShareResultStatus> share(

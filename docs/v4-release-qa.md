@@ -28,6 +28,15 @@ For release, confirm the installed baseline and distribution channel; compare th
 
 Rehearse the signed update on a disposable emulator using synthetic personal, managed-fund and group records. Compare transaction IDs/counts, balances, receipts and settlements before and after updating and restarting. If the original signing key is unavailable, keep direct-upgrade sign-off open and separately validate encrypted backup export and restore between test installations. Never request a real ledger or signing key for QA.
 
+## Remaining-defect pass
+
+| ID | Fix or limitation | Verification |
+| --- | --- | --- |
+| MT-QA-01 | Stage temporary PDF/CSV/XLSX/encrypted backup writes until complete; clean up failed and stale partial files. | Regression tests cover a failed write, a short write, and successful publication. |
+| MT-QA-02 | Clear the previous backup selection and typed restore credentials after a rejected replacement file. Picker cancellation alone keeps the previous selection. | Widget regressions cover invalid bytes, unreadable files, and cancellation. |
+| MT-QA-03 | If Android Save fails during the copy, try to delete the new incomplete document. | APK compilation checks the native implementation. Repeat with an Android document provider that rejects a write; some providers do not support deletion. |
+| MT-QA-04 | Android's current print adapter copies the whole PDF even when the caller requests a subset. | Whole-document printing and page-range handling still need device verification; do not mark page-range printing complete. |
+
 ## Automated gates
 - Report validation: analyze, all Flutter tests, debug APK build must pass on the release candidate commit.
 - Invoice samples: openpyxl workbook structure, cached totals, filters and chart; PDF rendering and mini page count.
