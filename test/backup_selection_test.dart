@@ -68,6 +68,12 @@ void main() {
           }
         });
 
+        // Keep both the picker and restore action in the ListView viewport.
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1200);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
         await tester.pumpWidget(
           const ProviderScope(child: MaterialApp(home: BackupScreen())),
         );
